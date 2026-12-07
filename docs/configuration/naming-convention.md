@@ -1,8 +1,8 @@
 # Configuration Identification and Naming Convention
 
 **Project:** Legal Representation Platform  
-**Document version:** 0.1.0  
-**Effective from:** Initial documentation baseline
+**Document version:** 0.2.0  
+**Effective from:** Deliverable 3 repository setup (`LR-001`)
 
 ## 1. Configuration-item identifiers
 
@@ -57,9 +57,16 @@ New controlled artifacts start at `0.1.0` while they are initial or evolving. Mo
 
 ## 4. Git conventions
 
-Use short, imperative commit messages that state the change, such as `Add configuration identification records` or `Add Prisma schema`.
+Follow SCMP Section 6.2 and Appendix A for branch names, commit messages, and tags:
 
-Create a Git tag for each approved baseline using `baseline-v<version>`, for example `baseline-v0.1.0`. The tag must point to the commit that contains the approved baseline record.
+- **Branches:**
+  - `main`: Protected stable branch containing reviewed and verified work.
+  - `feature/LR-<id>-<short-description>`: Feature or enhancement branch originating from `main`.
+  - `bugfix/LR-<id>-<short-description>`: Defect fix branch.
+  - `hotfix/LR-<id>-<short-description>`: Urgent production fix branch.
+  - `release/<version>`: Release preparation branch.
+- **Commit messages:** Prefix imperative commit messages with the change-request identifier, such as `LR-001: establish repository documentation structure` or `LR-24: add legal professional search filters`.
+- **Baseline and release tags:** Create an immutable Git tag for each approved baseline (`baseline-v<version>`, e.g., `baseline-v0.1.0`) or release (`v<version>`, e.g., `v1.0.0`).
 
 ## 5. Control procedure
 
