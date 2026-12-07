@@ -11,6 +11,7 @@ const mandatoryDirectories = [
   "src/app",
   "src/lib",
   "tests",
+  "releases",
   "prisma",
   ".github/workflows",
 ];
@@ -18,10 +19,13 @@ const mandatoryDirectories = [
 const governanceFiles = [
   "README.md",
   "CONTRIBUTING.md",
+  "CHANGELOG.md",
   ".gitignore",
   "package.json",
   "package-lock.json",
   "docs/testing/test-plan-and-verification.md",
+  "releases/release-process-and-checklist.md",
+  "releases/v0.2.0-release-record.md",
 ];
 
 test("mandatory repository directories exist", () => {
