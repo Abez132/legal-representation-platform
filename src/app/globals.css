@@ -306,3 +306,254 @@ h3 { letter-spacing: -.025em; }
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
   .reveal { opacity: 1; transform: none; }
 }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.area-button {
+  width: 100%;
+  background: transparent;
+  border-top: 0;
+  border-left: 0;
+  border-right: 0;
+  text-align: left;
+  cursor: pointer;
+  padding-inline: 8px;
+  transition: background .2s ease;
+}
+.area-button:hover,
+.area-button.active {
+  background: rgba(197, 164, 109, 0.09);
+}
+.area-button.active strong {
+  color: var(--gold-pale);
+}
+
+.panel-search-controls {
+  display: grid;
+  grid-template-columns: 1fr 180px;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.directory-input,
+.directory-select,
+.field-group input,
+.field-group select,
+.field-group textarea {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #101010;
+  color: var(--cream);
+  font: inherit;
+  font-size: 13px;
+  padding: 11px 12px;
+}
+
+.directory-input:focus,
+.directory-select:focus,
+.field-group input:focus,
+.field-group select:focus,
+.field-group textarea:focus {
+  outline: 1px solid var(--gold);
+  border-color: var(--gold);
+}
+
+.directory-results {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  max-height: 410px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.directory-card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #181818;
+  padding: 16px;
+}
+
+.directory-card-head {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  gap: 12px;
+  align-items: center;
+}
+
+.directory-avatar {
+  width: 44px;
+  height: 44px;
+  font-size: 13px;
+}
+
+.directory-card-head h3 {
+  margin: 4px 0;
+  font-size: 16px;
+}
+
+.directory-meta {
+  margin: 0;
+  color: var(--gold-pale);
+  font-size: 11px;
+}
+
+.directory-summary {
+  margin: 10px 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.directory-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.directory-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line-gold);
+  border-radius: 6px;
+  background: rgba(197, 164, 109, 0.12);
+  color: var(--gold-pale);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 7px 11px;
+  cursor: pointer;
+}
+.directory-action .icon {
+  width: 13px;
+  height: 13px;
+}
+
+.directory-empty {
+  margin-top: 20px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  padding: 28px 20px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.enquiry-form-shell {
+  margin-top: 40px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #151515;
+  padding: 28px;
+}
+
+.enquiry-form-intro h3 {
+  margin-bottom: 10px;
+  font-size: 26px;
+}
+
+.enquiry-form-intro > p {
+  max-width: 720px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.selected-lawyer-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  border: 1px solid var(--line-gold);
+  border-radius: 6px;
+  background: rgba(197, 164, 109, 0.08);
+  padding: 8px 12px;
+  font-size: 12px;
+}
+
+.selected-lawyer-chip button {
+  border: 0;
+  background: transparent;
+  color: var(--gold-pale);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.enquiry-form {
+  margin-top: 22px;
+  display: grid;
+  gap: 16px;
+}
+
+.enquiry-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.field-group label {
+  font-size: 12px;
+  color: #ccc9c2;
+  font-weight: 600;
+}
+
+.field-error {
+  color: #f3a6a6;
+  font-size: 11px;
+}
+
+.form-alert {
+  border-radius: 8px;
+  padding: 13px 15px;
+  font-size: 13px;
+}
+
+.form-alert-error {
+  border: 1px solid rgba(243, 166, 166, 0.35);
+  background: rgba(243, 166, 166, 0.08);
+  color: #f3a6a6;
+  margin: 0;
+}
+
+.form-alert-success {
+  border: 1px solid rgba(174, 194, 180, 0.4);
+  background: rgba(132, 164, 142, 0.12);
+  color: #d6e4da;
+}
+
+.form-alert-success p {
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+
+.enquiry-actions {
+  display: flex;
+  justify-content: flex-start;
+}
+
+@media (max-width: 620px) {
+  .panel-search-controls,
+  .enquiry-grid {
+    grid-template-columns: 1fr;
+  }
+  .enquiry-form-shell {
+    padding: 20px 16px;
+  }
+}

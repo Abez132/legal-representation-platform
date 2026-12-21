@@ -63,5 +63,7 @@ npm run build       # Verify production Next.js build
 - [Initial Project Baseline](docs/configuration/initial-baseline.md)
 - [Baseline Register](docs/configuration/baseline-register.md)
 - [Change Request Register](docs/configuration/change-request-register.md)
+- [Change Control Documentation (Delivery 4)](docs/change-control/README.md)
+- [Centralized Change Log](docs/change-control/change-log.md)
 - [Software Requirements Specification](docs/requirements/software-requirements-specification.md)
 - [Architecture Overview](docs/design/architecture-overview.md)
