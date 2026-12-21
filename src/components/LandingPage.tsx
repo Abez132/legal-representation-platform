@@ -1,15 +1,22 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { CONSULTATION_MODES } from "../lib/enquiries";
+import {
+  ADDIS_LOCATIONS,
+  PRACTICE_AREAS,
+  filterLawyers,
+  type LawyerDirectoryEntry,
+} from "../lib/lawyers";
 
-const practiceAreas = [
-  "Family Law",
-  "Criminal Law",
-  "Property Law",
-  "Business & Commercial",
-  "Employment Law",
-  "Contract Law",
-];
+const practiceAreas = PRACTICE_AREAS;
+
+interface SubmittedEnquiryReceipt {
+  referenceId: string;
+  practiceArea: string;
+  preferredDate: string;
+  consultationMode: string;
+}
 
 function ArrowIcon({ direction = "right" }: { direction?: "right" | "down" }) {
   return (
@@ -42,6 +49,103 @@ function Reveal({ children, className = "" }: { children: ReactNode; className?:
 
 export default function LandingPage() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedPractice, setSelectedPractice] = useState<string>("All");
+  const [selectedLocation, setSelectedLocation] = useState<string>("All Addis Ababa");
+
+  const [selectedLawyer, setSelectedLawyer] = useState<LawyerDirectoryEntry | null>(null);
+  const [clientName, setClientName] = useState("");
+  const [contactEmail, setContactEmail] = useState("");
+  const [contactPhone, setContactPhone] = useState("");
+  const [enquiryPractice, setEnquiryPractice] = useState<string>(PRACTICE_AREAS[0]);
+  const [preferredDate, setPreferredDate] = useState("");
+  const [consultationMode, setConsultationMode] = useState<string>(CONSULTATION_MODES[0]);
+  const [summary, setSummary] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [receipt, setReceipt] = useState<SubmittedEnquiryReceipt | null>(null);
+
+  const filteredLawyers = filterLawyers({
+    query: searchQuery,
+    practiceArea: selectedPractice,
+    location: selectedLocation,
+  });
+
+  const handleSelectLawyerForEnquiry = (lawyer: LawyerDirectoryEntry) => {
+    setSelectedLawyer(lawyer);
+    setEnquiryPractice(lawyer.practiceArea);
+    setReceipt(null);
+    const target = document.getElementById("enquiry-form");
+    target?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const resetDirectoryFilters = () => {
+    setSearchQuery("");
+    setSelectedPractice("All");
+    setSelectedLocation("All Addis Ababa");
+  };
+
+  const handleEnquirySubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSubmitting(true);
+    setFieldErrors({});
+    setFormError(null);
+    setReceipt(null);
+
+    try {
+      const response = await fetch("/api/enquiries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clientName,
+          contactEmail,
+          contactPhone,
+          practiceArea: enquiryPractice,
+          lawyerId: selectedLawyer?.id,
+          preferredDate,
+          consultationMode,
+          summary,
+        }),
+      });
+
+      const payload = (await response.json()) as {
+        error?: string;
+        fieldErrors?: Record<string, string>;
+        referenceId?: string;
+        enquiry?: {
+          practiceArea: string;
+          preferredDate: string;
+          consultationMode: string;
+        };
+      };
+
+      if (!response.ok) {
+        setFieldErrors(payload.fieldErrors ?? {});
+        setFormError(payload.error ?? "Unable to validate consultation enquiry.");
+        return;
+      }
+
+      if (payload.referenceId && payload.enquiry) {
+        setReceipt({
+          referenceId: payload.referenceId,
+          practiceArea: payload.enquiry.practiceArea,
+          preferredDate: payload.enquiry.preferredDate,
+          consultationMode: payload.enquiry.consultationMode,
+        });
+        setClientName("");
+        setContactEmail("");
+        setContactPhone("");
+        setPreferredDate("");
+        setSummary("");
+        setSelectedLawyer(null);
+      }
+    } catch {
+      setFormError("Network error while submitting your enquiry. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   useEffect(() => {
     const elements = document.querySelectorAll(".reveal");
@@ -186,10 +290,28 @@ export default function LandingPage() {
             <Reveal className="discovery-copy">
               <SectionLabel>Lawyer discovery</SectionLabel>
               <h2>Discover legal professionals that match your needs.</h2>
-              <p>Explore lawyer profiles and compare available professional information before making an enquiry.</p>
-              <div className="area-list">
+              <p>Filter demonstration profiles by practice area, sub-city, or keyword before sending an initial consultation enquiry.</p>
+              <div className="area-list" role="group" aria-label="Filter by practice area">
+                <button
+                  type="button"
+                  className={`area-row area-button ${selectedPractice === "All" ? "active" : ""}`}
+                  onClick={() => setSelectedPractice("All")}
+                >
+                  <span>00</span>
+                  <strong>All practice areas</strong>
+                  <ArrowIcon />
+                </button>
                 {practiceAreas.map((area, index) => (
-                  <div className="area-row" key={area}><span>0{index + 1}</span><strong>{area}</strong><ArrowIcon /></div>
+                  <button
+                    type="button"
+                    className={`area-row area-button ${selectedPractice === area ? "active" : ""}`}
+                    key={area}
+                    onClick={() => setSelectedPractice(area)}
+                  >
+                    <span>0{index + 1}</span>
+                    <strong>{area}</strong>
+                    <ArrowIcon />
+                  </button>
                 ))}
               </div>
             </Reveal>
@@ -197,26 +319,73 @@ export default function LandingPage() {
             <Reveal className="discovery-visual">
               <div className="discovery-panel">
                 <div className="panel-heading">
-                  <div><span>Lawyer directory</span><strong>Find a professional</strong></div>
+                  <div>
+                    <span>Lawyer directory ({filteredLawyers.length} showing)</span>
+                    <strong>Find a professional</strong>
+                  </div>
                   <div className="panel-avatar">LR</div>
                 </div>
-                <div className="panel-search">
-                  <span>⌕</span><strong>Search by practice area</strong><span className="panel-location">⌖ Addis Ababa</span>
+                <div className="panel-search-controls">
+                  <label className="sr-only" htmlFor="directory-search">Search lawyers by practice area, language, or name</label>
+                  <input
+                    id="directory-search"
+                    className="directory-input"
+                    type="search"
+                    value={searchQuery}
+                    onChange={(event) => setSearchQuery(event.target.value)}
+                    placeholder="Search practice area, language, or keyword..."
+                  />
+                  <label className="sr-only" htmlFor="directory-location">Filter by Addis Ababa location</label>
+                  <select
+                    id="directory-location"
+                    className="directory-select"
+                    value={selectedLocation}
+                    onChange={(event) => setSelectedLocation(event.target.value)}
+                  >
+                    {ADDIS_LOCATIONS.map((location) => (
+                      <option key={location} value={location}>{location}</option>
+                    ))}
+                  </select>
                 </div>
-                <div className="panel-profile">
-                  <div className="portrait">
-                    <div className="portrait-silhouette"><span /></div>
+
+                {filteredLawyers.length === 0 ? (
+                  <div className="directory-empty">
+                    <p>No demonstration profiles match the current filters.</p>
+                    <button type="button" className="button button-small" onClick={resetDirectoryFilters}>
+                      Reset filters
+                    </button>
                   </div>
-                  <div className="panel-profile-copy">
-                    <span className="demo-label">Demonstration profile</span>
-                    <h3>Professional presence</h3>
-                    <p>Submitted practice areas, languages, professional background, and consultation preferences—presented clearly.</p>
-                    <div className="detail-grid">
-                      <div><span>Service location</span><strong>Addis Ababa</strong></div>
-                      <div><span>Languages</span><strong>Amharic · English</strong></div>
-                    </div>
+                ) : (
+                  <div className="directory-results" aria-live="polite">
+                    {filteredLawyers.map((lawyer) => (
+                      <article className="directory-card" key={lawyer.id}>
+                        <div className="directory-card-head">
+                          <div className="avatar avatar-gold directory-avatar">{lawyer.initials}</div>
+                          <div>
+                            <span className="demo-label">{lawyer.reviewStatus}</span>
+                            <h3>{lawyer.fullName}</h3>
+                            <p className="directory-meta">{lawyer.practiceArea} · {lawyer.location}</p>
+                          </div>
+                        </div>
+                        <p className="directory-summary">{lawyer.summary}</p>
+                        <div className="directory-card-foot">
+                          <div className="profile-tags">
+                            {lawyer.languages.map((language) => (
+                              <span key={language}>{language}</span>
+                            ))}
+                          </div>
+                          <button
+                            type="button"
+                            className="directory-action"
+                            onClick={() => handleSelectLawyerForEnquiry(lawyer)}
+                          >
+                            Enquire <ArrowIcon />
+                          </button>
+                        </div>
+                      </article>
+                    ))}
                   </div>
-                </div>
+                )}
               </div>
             </Reveal>
           </div>
@@ -348,6 +517,134 @@ export default function LandingPage() {
               </div>
             </Reveal>
             <p className="relationship-note">Submitting an enquiry begins a coordination process; it does not, by itself, establish an attorney-client relationship.</p>
+
+            <div className="enquiry-form-shell" id="enquiry-form">
+              <div className="enquiry-form-intro">
+                <SectionLabel>Submit initial enquiry</SectionLabel>
+                <h3>Request an initial consultation</h3>
+                <p>
+                  Complete this validated form to generate a consultation reference. Database persistence and account login are scheduled under CR-003; submissions currently run in demonstration validation mode.
+                </p>
+                {selectedLawyer && (
+                  <div className="selected-lawyer-chip">
+                    <span>Selected profile: <strong>{selectedLawyer.fullName}</strong> ({selectedLawyer.location})</span>
+                    <button type="button" onClick={() => setSelectedLawyer(null)}>Clear</button>
+                  </div>
+                )}
+              </div>
+
+              <form className="enquiry-form" onSubmit={handleEnquirySubmit} noValidate>
+                <div className="enquiry-grid">
+                  <div className="field-group">
+                    <label htmlFor="enquiry-name">Full name</label>
+                    <input
+                      id="enquiry-name"
+                      type="text"
+                      value={clientName}
+                      onChange={(event) => setClientName(event.target.value)}
+                      placeholder="e.g., Selamawit Bekele"
+                      required
+                    />
+                    {fieldErrors.clientName && <span className="field-error">{fieldErrors.clientName}</span>}
+                  </div>
+
+                  <div className="field-group">
+                    <label htmlFor="enquiry-email">Email address</label>
+                    <input
+                      id="enquiry-email"
+                      type="email"
+                      value={contactEmail}
+                      onChange={(event) => setContactEmail(event.target.value)}
+                      placeholder="name@example.com"
+                      required
+                    />
+                    {fieldErrors.contactEmail && <span className="field-error">{fieldErrors.contactEmail}</span>}
+                  </div>
+
+                  <div className="field-group">
+                    <label htmlFor="enquiry-phone">Phone number (optional)</label>
+                    <input
+                      id="enquiry-phone"
+                      type="tel"
+                      value={contactPhone}
+                      onChange={(event) => setContactPhone(event.target.value)}
+                      placeholder="+251 911 000 000"
+                    />
+                    {fieldErrors.contactPhone && <span className="field-error">{fieldErrors.contactPhone}</span>}
+                  </div>
+
+                  <div className="field-group">
+                    <label htmlFor="enquiry-practice">Practice area</label>
+                    <select
+                      id="enquiry-practice"
+                      value={enquiryPractice}
+                      onChange={(event) => setEnquiryPractice(event.target.value)}
+                    >
+                      {PRACTICE_AREAS.map((area) => (
+                        <option key={area} value={area}>{area}</option>
+                      ))}
+                    </select>
+                    {fieldErrors.practiceArea && <span className="field-error">{fieldErrors.practiceArea}</span>}
+                  </div>
+
+                  <div className="field-group">
+                    <label htmlFor="enquiry-date">Preferred date</label>
+                    <input
+                      id="enquiry-date"
+                      type="date"
+                      value={preferredDate}
+                      onChange={(event) => setPreferredDate(event.target.value)}
+                      required
+                    />
+                    {fieldErrors.preferredDate && <span className="field-error">{fieldErrors.preferredDate}</span>}
+                  </div>
+
+                  <div className="field-group">
+                    <label htmlFor="enquiry-mode">Consultation format</label>
+                    <select
+                      id="enquiry-mode"
+                      value={consultationMode}
+                      onChange={(event) => setConsultationMode(event.target.value)}
+                    >
+                      {CONSULTATION_MODES.map((mode) => (
+                        <option key={mode} value={mode}>{mode}</option>
+                      ))}
+                    </select>
+                    {fieldErrors.consultationMode && <span className="field-error">{fieldErrors.consultationMode}</span>}
+                  </div>
+                </div>
+
+                <div className="field-group">
+                  <label htmlFor="enquiry-summary">Brief summary of your legal enquiry</label>
+                  <textarea
+                    id="enquiry-summary"
+                    rows={3}
+                    value={summary}
+                    onChange={(event) => setSummary(event.target.value)}
+                    placeholder="Describe your consultation topic briefly (minimum 15 characters; avoid sensitive confidential numbers)."
+                    required
+                  />
+                  {fieldErrors.summary && <span className="field-error">{fieldErrors.summary}</span>}
+                </div>
+
+                {formError && <p className="form-alert form-alert-error" role="alert">{formError}</p>}
+
+                {receipt && (
+                  <div className="form-alert form-alert-success" role="status">
+                    <strong>Enquiry validated ({receipt.referenceId})</strong>
+                    <p>
+                      {receipt.practiceArea} · {receipt.preferredDate} · {receipt.consultationMode}. (Demonstration validation only; database storage awaits CR-003.)
+                    </p>
+                  </div>
+                )}
+
+                <div className="enquiry-actions">
+                  <button type="submit" className="button button-primary" disabled={submitting}>
+                    {submitting ? "Validating..." : "Submit Consultation Enquiry"} <ArrowIcon />
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
         </section>
 
