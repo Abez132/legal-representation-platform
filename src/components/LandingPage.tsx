@@ -1,15 +1,14 @@
 "use client";
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import Image from "next/image";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { CONSULTATION_MODES } from "../lib/enquiries";
 import {
   ADDIS_LOCATIONS,
   PRACTICE_AREAS,
-  filterLawyers,
+  SAMPLE_LAWYERS,
   type LawyerDirectoryEntry,
 } from "../lib/lawyers";
-
-const practiceAreas = PRACTICE_AREAS;
 
 interface SubmittedEnquiryReceipt {
   referenceId: string;
@@ -18,41 +17,79 @@ interface SubmittedEnquiryReceipt {
   consultationMode: string;
 }
 
-function ArrowIcon({ direction = "right" }: { direction?: "right" | "down" }) {
+function ArrowIcon() {
   return (
-    <svg
-      aria-hidden="true"
-      className={direction === "down" ? "icon icon-down" : "icon"}
-      viewBox="0 0 20 20"
-      fill="none"
-    >
-      <path d="M4 10h11M10.5 5.5 15 10l-4.5 4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    <svg aria-hidden="true" className="icon" viewBox="0 0 20 20" fill="none">
+      <path
+        d="M4 10h11M10.5 5.5 15 10l-4.5 4.5"
+        stroke="currentColor"
+        strokeWidth="1.65"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
 
-function BrandMark() {
+function SearchIcon() {
+  return (
+    <svg aria-hidden="true" className="icon" viewBox="0 0 20 20" fill="none">
+      <circle cx="9" cy="9" r="5.75" stroke="currentColor" strokeWidth="1.65" />
+      <path d="m13.5 13.5 3.5 3.5" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function PinIcon() {
+  return (
+    <svg aria-hidden="true" className="icon-sm" viewBox="0 0 20 20" fill="none">
+      <path
+        d="M10 17.2s5.25-4.3 5.25-8.45a5.25 5.25 0 1 0-10.5 0c0 4.15 5.25 8.45 5.25 8.45Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+      />
+      <circle cx="10" cy="8.75" r="1.75" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+function ScaleMark() {
   return (
     <span className="brand-mark" aria-hidden="true">
-      <span>LR</span>
+      <svg viewBox="0 0 24 24" fill="none" className="brand-svg">
+        <path
+          d="M12 4v16M7 20h10M5 8h14M7 8l-2.5 5h5L7 8Zm10 0-2.5 5h5L17 8Z"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
     </span>
   );
 }
 
-function SectionLabel({ children }: { children: ReactNode }) {
-  return <p className="section-label"><span />{children}</p>;
-}
-
-function Reveal({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`reveal ${className}`}>{children}</div>;
-}
-
 export default function LandingPage() {
   const [menuOpen, setMenuOpen] = useState(false);
+
+  // Hero search inputs (synced to directory filters on submit)
+  const [heroQuery, setHeroQuery] = useState("");
+  const [heroPractice, setHeroPractice] = useState<string>("All");
+  const [heroLocation, setHeroLocation] = useState<string>("All Addis Ababa");
+
+  // Directory filters & API state (/api/lawyers)
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedPractice, setSelectedPractice] = useState<string>("All");
   const [selectedLocation, setSelectedLocation] = useState<string>("All Addis Ababa");
+  const [lawyers, setLawyers] = useState<readonly LawyerDirectoryEntry[]>(SAMPLE_LAWYERS);
+  const [loadingLawyers, setLoadingLawyers] = useState(false);
+  const [directoryError, setDirectoryError] = useState<string | null>(null);
+  const hasInteractedRef = useRef(false);
 
+  // Profile details modal
+  const [activeProfile, setActiveProfile] = useState<LawyerDirectoryEntry | null>(null);
+
+  // Consultation enquiry form state (/api/enquiries)
   const [selectedLawyer, setSelectedLawyer] = useState<LawyerDirectoryEntry | null>(null);
   const [clientName, setClientName] = useState("");
   const [contactEmail, setContactEmail] = useState("");
@@ -66,24 +103,120 @@ export default function LandingPage() {
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<SubmittedEnquiryReceipt | null>(null);
 
-  const filteredLawyers = filterLawyers({
-    query: searchQuery,
-    practiceArea: selectedPractice,
-    location: selectedLocation,
-  });
+  const fetchFilteredLawyers = useCallback(
+    async (
+      criteria: { query: string; practiceArea: string; location: string },
+      signal?: AbortSignal,
+    ) => {
+      setLoadingLawyers(true);
+      setDirectoryError(null);
 
-  const handleSelectLawyerForEnquiry = (lawyer: LawyerDirectoryEntry) => {
-    setSelectedLawyer(lawyer);
-    setEnquiryPractice(lawyer.practiceArea);
-    setReceipt(null);
-    const target = document.getElementById("enquiry-form");
-    target?.scrollIntoView({ behavior: "smooth", block: "start" });
+      try {
+        const params = new URLSearchParams();
+        if (criteria.query.trim()) params.set("q", criteria.query.trim());
+        if (criteria.practiceArea && criteria.practiceArea !== "All") {
+          params.set("practice", criteria.practiceArea);
+        }
+        if (criteria.location && criteria.location !== "All Addis Ababa") {
+          params.set("location", criteria.location);
+        }
+
+        const qs = params.toString();
+        const response = await fetch(`/api/lawyers${qs ? `?${qs}` : ""}`, { signal });
+        const payload = (await response.json()) as {
+          lawyers?: LawyerDirectoryEntry[];
+          error?: string;
+        };
+
+        if (!response.ok) {
+          setDirectoryError(payload.error ?? "Unable to load legal professional profiles.");
+          return;
+        }
+
+        setLawyers(payload.lawyers ?? []);
+      } catch (err) {
+        if ((err as Error).name !== "AbortError") {
+          setDirectoryError("Network error while querying /api/lawyers. Please retry.");
+        }
+      } finally {
+        setLoadingLawyers(false);
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!hasInteractedRef.current) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void fetchFilteredLawyers(
+        {
+          query: searchQuery,
+          practiceArea: selectedPractice,
+          location: selectedLocation,
+        },
+        controller.signal,
+      );
+    }, 150);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchQuery, selectedPractice, selectedLocation, fetchFilteredLawyers]);
+
+  useEffect(() => {
+    if (!activeProfile) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setActiveProfile(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeProfile]);
+
+  const closeMenu = () => setMenuOpen(false);
+
+  const handleHeroSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    hasInteractedRef.current = true;
+    setSearchQuery(heroQuery);
+    setSelectedPractice(heroPractice);
+    setSelectedLocation(heroLocation);
+    document.getElementById("discovery")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const applyPracticeFilter = (practice: string, scrollToDirectory = false) => {
+    hasInteractedRef.current = true;
+    setSelectedPractice(practice);
+    setHeroPractice(practice);
+    if (scrollToDirectory) {
+      document.getElementById("discovery")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   };
 
   const resetDirectoryFilters = () => {
+    hasInteractedRef.current = true;
     setSearchQuery("");
     setSelectedPractice("All");
     setSelectedLocation("All Addis Ababa");
+    setHeroQuery("");
+    setHeroPractice("All");
+    setHeroLocation("All Addis Ababa");
+  };
+
+  const handleSelectLawyerForEnquiry = (lawyer: LawyerDirectoryEntry) => {
+    setActiveProfile(null);
+    setSelectedLawyer(lawyer);
+    setEnquiryPractice(lawyer.practiceArea);
+    setReceipt(null);
+    document.getElementById("enquiry-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   const handleEnquirySubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -147,38 +280,17 @@ export default function LandingPage() {
     }
   };
 
-  useEffect(() => {
-    const elements = document.querySelectorAll(".reveal");
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      elements.forEach((element) => element.classList.add("revealed"));
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("revealed");
-            observer.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.12, rootMargin: "0px 0px -40px" },
-    );
-
-    elements.forEach((element) => observer.observe(element));
-    return () => observer.disconnect();
-  }, []);
-
-  const closeMenu = () => setMenuOpen(false);
-
   return (
-    <>
+    <div className="page-shell">
+      {/* 1. Professional Navigation Bar */}
       <header className="nav-shell">
         <nav className="nav container" aria-label="Primary navigation">
           <a className="brand" href="#top" onClick={closeMenu}>
-            <BrandMark />
-            <span>Legal Representation</span>
+            <ScaleMark />
+            <span className="brand-text">
+              <strong>Legal Representation</strong>
+              <small>Addis Ababa, Ethiopia</small>
+            </span>
           </a>
 
           <button
@@ -189,7 +301,9 @@ export default function LandingPage() {
             aria-controls="primary-menu"
             onClick={() => setMenuOpen((open) => !open)}
           >
-            <span /><span />
+            <span />
+            <span />
+            <span />
           </button>
 
           <div className={`nav-links ${menuOpen ? "open" : ""}`} id="primary-menu">
@@ -197,338 +311,400 @@ export default function LandingPage() {
               <a href="#top" onClick={closeMenu}>Home</a>
               <a href="#discovery" onClick={closeMenu}>Find Lawyers</a>
               <a href="#how-it-works" onClick={closeMenu}>How It Works</a>
-              <a href="#professionals" onClick={closeMenu}>For Lawyers</a>
-              <a href="#about" onClick={closeMenu}>About</a>
+              <a href="#why-choose" onClick={closeMenu}>About</a>
+              <a href="#contact" onClick={closeMenu}>Contact</a>
             </div>
             <div className="nav-actions">
-              <a className="login-link" href="#account-status" onClick={closeMenu}>Log in</a>
-              <a className="button button-small" href="#final-cta" onClick={closeMenu}>Get Started</a>
+              <a className="button button-gold button-sm" href="#consultation" onClick={closeMenu}>
+                Request Consultation
+              </a>
             </div>
           </div>
         </nav>
       </header>
 
       <main>
-        <section className="hero section" id="top">
-          <div className="hero-glow" />
+        {/* 2. Hero Section */}
+        <section className="hero-section" id="top">
           <div className="container hero-grid">
-            <Reveal className="hero-copy">
-              <SectionLabel>Addis Ababa · Legal technology</SectionLabel>
-              <h1>Find the right lawyer.<br /><em>Move forward with confidence.</em></h1>
+            <div className="hero-content">
+              <p className="eyebrow">Addis Ababa · Legal Representation Platform</p>
+              <h1>Find trusted legal counsel in Addis Ababa with clarity.</h1>
               <p className="hero-lede">
-                Discover legal professionals, explore their areas of practice, and manage initial consultation requests in one convenient place.
+                Search legal professionals by practice area and sub-city, review structured profile details, and coordinate initial consultation enquiries through one organized platform.
               </p>
-              <div className="hero-actions">
-                <a className="button button-primary" href="#discovery">Find a Lawyer <ArrowIcon /></a>
-                <a className="text-link" href="#professionals">Join as a Lawyer <ArrowIcon /></a>
-              </div>
-            </Reveal>
 
-            <Reveal className="hero-visual">
-              <div className="mockup-stage" aria-label="Legal professional discovery interface preview">
-                <div className="stage-grid" />
-                <div className="browser-frame discovery-browser">
-                  <div className="browser-bar">
-                    <div className="window-dots"><i /><i /><i /></div>
-                    <span>Find legal professionals</span>
-                    <span className="secure-dot">Protected</span>
-                  </div>
-                  <div className="search-area">
-                    <div className="search-row">
-                      <div className="search-field"><span className="search-icon">⌕</span><span>Practice area</span></div>
-                      <div className="search-location"><span>⌖</span><span>Addis Ababa</span></div>
-                    </div>
-                    <div className="filter-row">
-                      {practiceAreas.slice(0, 4).map((area) => <span key={area}>{area}</span>)}
-                    </div>
-                  </div>
-                  <div className="profile-list">
-                    <div className="profile-preview featured">
-                      <div className="avatar avatar-gold">AM</div>
-                      <div className="profile-main">
-                        <div className="profile-name"><strong>Demo Profile</strong><span>Submitted information</span></div>
-                        <p>Business & Commercial Law · Addis Ababa</p>
-                        <div className="profile-tags"><span>Amharic</span><span>English</span></div>
-                      </div>
-                      <button type="button" aria-label="View demonstration profile" tabIndex={-1}>View <ArrowIcon /></button>
-                    </div>
-                    <div className="profile-preview muted-preview">
-                      <div className="avatar avatar-gray">DL</div>
-                      <div className="profile-main">
-                        <div className="profile-name"><strong>Demonstration Profile</strong><span>Review status</span></div>
-                        <p>Property Law · Addis Ababa</p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="floating-card consultation-card">
-                  <span className="floating-kicker">Initial enquiry</span>
-                  <strong>Request consultation</strong>
-                  <div className="mini-form"><span>Choose an area</span><span>Preferred date</span></div>
-                  <div className="mini-button">Continue</div>
-                </div>
-              </div>
-            </Reveal>
-          </div>
-        </section>
-
-        <section className="trust-strip" id="about">
-          <div className="container trust-grid">
-            <Reveal>
-              <SectionLabel>Platform introduction</SectionLabel>
-              <h2>Legal support should be easier to find.</h2>
-            </Reveal>
-            <Reveal>
-              <p>Finding legal representation often involves scattered information, personal referrals, and time-consuming enquiries. Our platform brings lawyer discovery and initial consultation coordination into one organized experience.</p>
-            </Reveal>
-          </div>
-        </section>
-
-        <section className="section discovery" id="discovery">
-          <div className="container split-layout">
-            <Reveal className="discovery-copy">
-              <SectionLabel>Lawyer discovery</SectionLabel>
-              <h2>Discover legal professionals that match your needs.</h2>
-              <p>Filter demonstration profiles by practice area, sub-city, or keyword before sending an initial consultation enquiry.</p>
-              <div className="area-list" role="group" aria-label="Filter by practice area">
-                <button
-                  type="button"
-                  className={`area-row area-button ${selectedPractice === "All" ? "active" : ""}`}
-                  onClick={() => setSelectedPractice("All")}
-                >
-                  <span>00</span>
-                  <strong>All practice areas</strong>
-                  <ArrowIcon />
-                </button>
-                {practiceAreas.map((area, index) => (
-                  <button
-                    type="button"
-                    className={`area-row area-button ${selectedPractice === area ? "active" : ""}`}
-                    key={area}
-                    onClick={() => setSelectedPractice(area)}
-                  >
-                    <span>0{index + 1}</span>
-                    <strong>{area}</strong>
-                    <ArrowIcon />
-                  </button>
-                ))}
-              </div>
-            </Reveal>
-
-            <Reveal className="discovery-visual">
-              <div className="discovery-panel">
-                <div className="panel-heading">
-                  <div>
-                    <span>Lawyer directory ({filteredLawyers.length} showing)</span>
-                    <strong>Find a professional</strong>
-                  </div>
-                  <div className="panel-avatar">LR</div>
-                </div>
-                <div className="panel-search-controls">
-                  <label className="sr-only" htmlFor="directory-search">Search lawyers by practice area, language, or name</label>
+              <form className="hero-search-bar" onSubmit={handleHeroSearchSubmit} role="search" aria-label="Quick lawyer search">
+                <div className="hero-search-field">
+                  <SearchIcon />
+                  <label className="sr-only" htmlFor="hero-query">Keyword or legal issue</label>
                   <input
-                    id="directory-search"
-                    className="directory-input"
+                    id="hero-query"
                     type="search"
-                    value={searchQuery}
-                    onChange={(event) => setSearchQuery(event.target.value)}
-                    placeholder="Search practice area, language, or keyword..."
+                    value={heroQuery}
+                    onChange={(event) => setHeroQuery(event.target.value)}
+                    placeholder="Practice area, language, or keyword..."
                   />
-                  <label className="sr-only" htmlFor="directory-location">Filter by Addis Ababa location</label>
+                </div>
+                <div className="hero-search-select">
+                  <label className="sr-only" htmlFor="hero-practice">Practice area</label>
                   <select
-                    id="directory-location"
-                    className="directory-select"
-                    value={selectedLocation}
-                    onChange={(event) => setSelectedLocation(event.target.value)}
+                    id="hero-practice"
+                    value={heroPractice}
+                    onChange={(event) => setHeroPractice(event.target.value)}
+                  >
+                    <option value="All">All practice areas</option>
+                    {PRACTICE_AREAS.map((area) => (
+                      <option key={area} value={area}>{area}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="hero-search-select">
+                  <label className="sr-only" htmlFor="hero-location">Sub-city</label>
+                  <select
+                    id="hero-location"
+                    value={heroLocation}
+                    onChange={(event) => setHeroLocation(event.target.value)}
                   >
                     {ADDIS_LOCATIONS.map((location) => (
                       <option key={location} value={location}>{location}</option>
                     ))}
                   </select>
                 </div>
+                <button type="submit" className="button button-navy">
+                  Search Lawyers <ArrowIcon />
+                </button>
+              </form>
 
-                {filteredLawyers.length === 0 ? (
-                  <div className="directory-empty">
-                    <p>No demonstration profiles match the current filters.</p>
-                    <button type="button" className="button button-small" onClick={resetDirectoryFilters}>
-                      Reset filters
-                    </button>
-                  </div>
-                ) : (
-                  <div className="directory-results" aria-live="polite">
-                    {filteredLawyers.map((lawyer) => (
-                      <article className="directory-card" key={lawyer.id}>
-                        <div className="directory-card-head">
-                          <div className="avatar avatar-gold directory-avatar">{lawyer.initials}</div>
-                          <div>
-                            <span className="demo-label">{lawyer.reviewStatus}</span>
-                            <h3>{lawyer.fullName}</h3>
-                            <p className="directory-meta">{lawyer.practiceArea} · {lawyer.location}</p>
-                          </div>
-                        </div>
-                        <p className="directory-summary">{lawyer.summary}</p>
-                        <div className="directory-card-foot">
-                          <div className="profile-tags">
-                            {lawyer.languages.map((language) => (
-                              <span key={language}>{language}</span>
-                            ))}
-                          </div>
-                          <button
-                            type="button"
-                            className="directory-action"
-                            onClick={() => handleSelectLawyerForEnquiry(lawyer)}
-                          >
-                            Enquire <ArrowIcon />
-                          </button>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                )}
+              <div className="hero-actions">
+                <a className="button button-gold" href="#discovery">
+                  Explore Directory <ArrowIcon />
+                </a>
+                <a className="button button-outline" href="#consultation">
+                  Submit Consultation Enquiry
+                </a>
               </div>
-            </Reveal>
+              <p className="hero-disclosure">
+                Foundation demonstration environment: profiles and enquiry validation operate without live bar certification or database storage until CR-003 is provisioned.
+              </p>
+            </div>
+
+            <div className="hero-media">
+              <div className="hero-image-frame">
+                <Image
+                  src="/images/hero-legal.jpg"
+                  alt="Contemporary legal consultation lounge in deep navy and warm wood tones"
+                  width={960}
+                  height={720}
+                  priority
+                  className="hero-image"
+                />
+                <div className="hero-overlay-card">
+                  <span className="overlay-tag">Structured Intake</span>
+                  <strong>Transparent Consultation Workflow</strong>
+                  <p>Filter by Addis Ababa sub-city, language, and legal domain before sending an initial enquiry.</p>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 
+        {/* 3 & 4. Interactive Lawyer Discovery + Featured Lawyer Cards */}
+        <section className="section discovery-section" id="discovery">
+          <div className="container">
+            <div className="section-header-split">
+              <div>
+                <p className="eyebrow">Legal Directory</p>
+                <h2>Discover legal professionals by practice and location.</h2>
+              </div>
+              <p className="section-intro">
+                Powered by <code>GET /api/lawyers</code>. Select a practice area, enter keywords, or filter by Addis Ababa sub-city to review available demonstration profiles.
+              </p>
+            </div>
+
+            <div className="directory-toolbar">
+              <div className="practice-pills" role="group" aria-label="Filter by practice area">
+                <button
+                  type="button"
+                  className={`pill ${selectedPractice === "All" ? "active" : ""}`}
+                  onClick={() => applyPracticeFilter("All")}
+                >
+                  All Areas
+                </button>
+                {PRACTICE_AREAS.map((area) => (
+                  <button
+                    type="button"
+                    key={area}
+                    className={`pill ${selectedPractice === area ? "active" : ""}`}
+                    onClick={() => applyPracticeFilter(area)}
+                  >
+                    {area}
+                  </button>
+                ))}
+              </div>
+
+              <div className="directory-inputs">
+                <div className="input-with-icon">
+                  <SearchIcon />
+                  <label className="sr-only" htmlFor="directory-search">Filter lawyers by keyword</label>
+                  <input
+                    id="directory-search"
+                    type="search"
+                    value={searchQuery}
+                    onChange={(event) => {
+                      hasInteractedRef.current = true;
+                      setSearchQuery(event.target.value);
+                    }}
+                    placeholder="Filter by keyword, practice, or language (e.g., Amharic)..."
+                  />
+                </div>
+                <label className="sr-only" htmlFor="directory-location">Filter by Addis Ababa sub-city</label>
+                <select
+                  id="directory-location"
+                  value={selectedLocation}
+                  onChange={(event) => {
+                    hasInteractedRef.current = true;
+                    setSelectedLocation(event.target.value);
+                  }}
+                >
+                  {ADDIS_LOCATIONS.map((location) => (
+                    <option key={location} value={location}>{location}</option>
+                  ))}
+                </select>
+                {(searchQuery || selectedPractice !== "All" || selectedLocation !== "All Addis Ababa") && (
+                  <button type="button" className="button button-outline button-sm" onClick={resetDirectoryFilters}>
+                    Reset
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="directory-status-bar" aria-live="polite">
+              <span>
+                {loadingLawyers
+                  ? "Searching legal professional directory..."
+                  : `Showing ${lawyers.length} demonstration ${lawyers.length === 1 ? "profile" : "profiles"}`}
+              </span>
+              <span className="status-note">Review labels remain distinct from official bar certification</span>
+            </div>
+
+            {directoryError && (
+              <div className="state-banner state-error" role="alert">
+                <p>{directoryError}</p>
+                <button
+                  type="button"
+                  className="button button-outline button-sm"
+                  onClick={() =>
+                    void fetchFilteredLawyers({
+                      query: searchQuery,
+                      practiceArea: selectedPractice,
+                      location: selectedLocation,
+                    })
+                  }
+                >
+                  Retry search
+                </button>
+              </div>
+            )}
+
+            {loadingLawyers ? (
+              <div className="lawyer-grid" aria-busy="true">
+                {[1, 2, 3].map((item) => (
+                  <div className="lawyer-card skeleton-card" key={item}>
+                    <div className="skeleton-media" />
+                    <div className="skeleton-line wide" />
+                    <div className="skeleton-line medium" />
+                    <div className="skeleton-line short" />
+                  </div>
+                ))}
+              </div>
+            ) : lawyers.length === 0 ? (
+              <div className="state-banner state-empty">
+                <h3>No matching profiles found</h3>
+                <p>No demonstration profiles match your current keyword, practice area, or sub-city filter.</p>
+                <button type="button" className="button button-navy button-sm" onClick={resetDirectoryFilters}>
+                  Reset all filters
+                </button>
+              </div>
+            ) : (
+              <div className="lawyer-grid">
+                {lawyers.map((lawyer) => (
+                  <article className="lawyer-card" key={lawyer.id}>
+                    <div className="lawyer-card-top">
+                      <div className="lawyer-avatar-wrap">
+                        <Image
+                          src={lawyer.image}
+                          alt={`${lawyer.fullName} portrait preview`}
+                          width={160}
+                          height={192}
+                          className="lawyer-avatar"
+                        />
+                      </div>
+                      <div className="lawyer-heading">
+                        <span className="status-badge">{lawyer.reviewStatus}</span>
+                        <h3>{lawyer.fullName}</h3>
+                        <p className="practice-tag">{lawyer.practiceArea}</p>
+                        <p className="location-line">
+                          <PinIcon />
+                          <span>{lawyer.location}</span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <p className="lawyer-summary">{lawyer.summary}</p>
+
+                    <div className="language-row">
+                      {lawyer.languages.map((language) => (
+                        <span key={language}>{language}</span>
+                      ))}
+                    </div>
+
+                    <div className="lawyer-card-actions">
+                      <button
+                        type="button"
+                        className="profile-link-btn"
+                        onClick={() => setActiveProfile(lawyer)}
+                      >
+                        View Profile Details
+                      </button>
+                      <button
+                        type="button"
+                        className="button button-navy button-sm"
+                        onClick={() => handleSelectLawyerForEnquiry(lawyer)}
+                      >
+                        Enquire <ArrowIcon />
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* 5. How It Works (Three Steps) */}
         <section className="section how-section" id="how-it-works">
           <div className="container">
-            <Reveal className="section-heading">
-              <SectionLabel>How it works</SectionLabel>
-              <h2>A simpler way to get started.</h2>
-            </Reveal>
+            <div className="section-header-center">
+              <p className="eyebrow">How It Works</p>
+              <h2>Three structured steps from discovery to consultation.</h2>
+              <p>Designed to replace scattered referrals with clear information and validated consultation intake.</p>
+            </div>
+
             <div className="steps-grid">
               {[
-                ["01", "Discover", "Search and explore lawyer profiles using available professional information."],
-                ["02", "Connect", "Choose a suitable professional and submit an initial consultation or representation request."],
-                ["03", "Manage", "Track your request and coordinate appointment proposals, confirmations, or changes."],
-              ].map(([number, title, description]) => (
-                <Reveal className="step" key={number}>
-                  <div className="step-number"><span>{number}</span><i /></div>
-                  <h3>{title}</h3>
-                  <p>{description}</p>
-                </Reveal>
+                {
+                  number: "01",
+                  title: "Discover & Filter",
+                  description:
+                    "Search by legal practice area, Addis Ababa sub-city, or spoken language to narrow relevant professional profiles.",
+                },
+                {
+                  number: "02",
+                  title: "Review Profile Details",
+                  description:
+                    "Inspect submitted practice focus, service locations, languages, and transparent platform review status before reaching out.",
+                },
+                {
+                  number: "03",
+                  title: "Request Consultation",
+                  description:
+                    "Submit a structured initial enquiry with your preferred date and consultation format to receive an instant reference ID.",
+                },
+              ].map((step) => (
+                <article className="step-card" key={step.number}>
+                  <span className="step-number">{step.number}</span>
+                  <h3>{step.title}</h3>
+                  <p>{step.description}</p>
+                </article>
               ))}
             </div>
           </div>
         </section>
 
-        <section className="section profile-section">
-          <div className="container split-layout reverse-on-mobile">
-            <Reveal className="profile-showcase">
-              <div className="profile-document">
-                <div className="document-top"><BrandMark /><span>Professional profile</span><span className="status-pill">Submitted information</span></div>
-                <div className="document-body">
-                  <div className="document-avatar"><div className="document-silhouette" /></div>
-                  <div className="document-info">
-                    <span>Demonstration profile</span>
-                    <h3>Legal professional</h3>
-                    <p>Practice-area and professional information, presented for prospective clients.</p>
-                    <div className="document-line"><span>Practice areas</span><strong>Family · Property · Contract</strong></div>
-                    <div className="document-line"><span>Profile status</span><strong>Awaiting administrative review</strong></div>
-                  </div>
-                </div>
+        {/* 6. Why Choose Our Platform */}
+        <section className="section why-section" id="why-choose">
+          <div className="container why-grid">
+            <div className="why-media">
+              <div className="why-image-wrap">
+                <Image
+                  src="/images/about-legal.jpg"
+                  alt="Organized legal reference books, consultation folders, and brass pen on a walnut desk"
+                  width={840}
+                  height={640}
+                  className="why-image"
+                />
               </div>
-            </Reveal>
-            <Reveal className="profile-copy">
-              <SectionLabel>Professional profiles</SectionLabel>
-              <h2>Professional information, clearly presented.</h2>
-              <p>A structured profile brings the details that matter into view while keeping review status unambiguous.</p>
-              <ul className="feature-list">
-                <li><span>01</span>Professional background</li>
-                <li><span>02</span>Practice areas and service location</li>
-                <li><span>03</span>Languages and consultation preferences</li>
-                <li><span>04</span>Platform review status</li>
-              </ul>
-              <p className="honesty-note">Submitted information is distinct from administrative review. This does not constitute government licensing or official certification.</p>
-            </Reveal>
-          </div>
-        </section>
+            </div>
 
-        <section className="section professional-section" id="professionals">
-          <div className="container split-layout">
-            <Reveal className="professional-copy">
-              <SectionLabel>For legal professionals</SectionLabel>
-              <h2>Make your professional presence easier to discover.</h2>
-              <p>Create a structured professional profile, present your areas of practice, and manage enquiries from potential clients through one platform.</p>
-              <div className="professional-features">
+            <div className="why-content">
+              <p className="eyebrow">Why Choose Our Platform</p>
+              <h2>Built for clarity, transparency, and responsible legal intake.</h2>
+              <p className="why-lede">
+                Finding legal representation in Addis Ababa should be straightforward and respectful of client privacy. Every workflow is built around verifiable structure rather than unsubstantiated claims.
+              </p>
+
+              <div className="pillars-grid">
                 {[
-                  ["01", "Maintain your profile", "Create and update structured professional information."],
-                  ["02", "Present your services", "Highlight practice areas and service locations."],
-                  ["03", "Coordinate enquiries", "Receive requests and manage appointment proposals."],
-                ].map(([number, title, description]) => (
-                  <div className="professional-feature" key={number}><span>{number}</span><div><strong>{title}</strong><p>{description}</p></div></div>
+                  {
+                    title: "Local Addis Ababa Context",
+                    body: "Filter across Bole, Kirkos, Yeka, Arada, and Lideta with Amharic, Afaan Oromo, Tigrigna, and English language visibility.",
+                  },
+                  {
+                    title: "Unambiguous Review Status",
+                    body: "Submitted profile data is explicitly distinguished from administrative review and does not substitute for official bar licensing.",
+                  },
+                  {
+                    title: "Validated Enquiry Intake",
+                    body: "Structured input validation checks dates, contact details, and practice alignment before generating a consultation reference.",
+                  },
+                  {
+                    title: "Privacy-First Architecture",
+                    body: "Designed around data minimization, role-based access separation, and strict protection of personal enquiry information.",
+                  },
+                ].map((pillar) => (
+                  <article className="pillar-card" key={pillar.title}>
+                    <span className="pillar-accent" aria-hidden="true" />
+                    <h3>{pillar.title}</h3>
+                    <p>{pillar.body}</p>
+                  </article>
                 ))}
               </div>
-              <a className="button button-primary" href="#account-status">Join as a Lawyer <ArrowIcon /></a>
-            </Reveal>
-
-            <Reveal className="professional-visual">
-              <div className="office-mockup">
-                <div className="office-window">
-                  <span className="city-line" /><span className="city-line city-line-two" /><span className="city-line city-line-three" />
-                  <div className="office-person"><span /></div>
-                </div>
-                <div className="profile-card-overlay">
-                  <span>Current status</span>
-                  <strong>Profile under review</strong>
-                  <div className="progress-track"><i /></div>
-                  <div className="progress-meta"><span>Submitted</span><span>In review</span></div>
-                </div>
-              </div>
-            </Reveal>
+            </div>
           </div>
         </section>
 
-        <section className="section workflow-section" id="enquiries">
-          <div className="container">
-            <Reveal className="workflow-heading">
-              <div><SectionLabel>Request management</SectionLabel><h2>Keep every enquiry organized.</h2></div>
-              <p>Move from initial discovery to consultation coordination through a structured request-management experience.</p>
-            </Reveal>
+        {/* 7. Consultation Call-to-Action & Interactive Enquiry Form */}
+        <section className="section consultation-section" id="consultation">
+          <div className="container consultation-layout">
+            <div className="consultation-cta-copy">
+              <p className="eyebrow eyebrow-gold">Initial Consultation</p>
+              <h2>Ready to coordinate your initial legal enquiry?</h2>
+              <p className="consultation-lede">
+                Use the validated consultation request form to specify your practice area, preferred date, and consultation format. Submitting an enquiry starts coordination and does not, by itself, establish an attorney-client relationship.
+              </p>
+              <ul className="consultation-highlights">
+                <li>Validated via <code>POST /api/enquiries</code></li>
+                <li>Supports In-person (Addis Ababa), Online, and Phone callback</li>
+                <li>Generates an immediate <code>ENQ-YYYYMMDD-XXXX</code> reference ID</li>
+              </ul>
+              <a className="button button-gold" href="#discovery">
+                Compare Profiles First <ArrowIcon />
+              </a>
+            </div>
 
-            <Reveal className="workflow-mockup">
-              <aside className="workflow-sidebar">
-                <BrandMark />
-                <nav aria-label="Demonstration request navigation">
-                  <span className="active">Requests</span><span>Appointments</span><span>Profile</span>
-                </nav>
-              </aside>
-              <div className="workflow-content">
-                <div className="workflow-header"><div><span>Client enquiries</span><strong>Request overview</strong></div><button type="button" tabIndex={-1}>New filter</button></div>
-                <div className="request-row">
-                  <div><span className="request-number">LR-024</span><strong>Initial consultation</strong><p>Family Law · Demonstration</p></div>
-                  <span className="status status-gold">Pending</span>
-                  <span className="request-date">Today</span>
-                </div>
-                <div className="request-row">
-                  <div><span className="request-number">LR-019</span><strong>Representation enquiry</strong><p>Contract Law · Demonstration</p></div>
-                  <span className="status status-blue">Appointment proposed</span>
-                  <span className="request-date">Tomorrow</span>
-                </div>
-                <div className="request-row">
-                  <div><span className="request-number">LR-011</span><strong>Consultation request</strong><p>Property Law · Demonstration</p></div>
-                  <span className="status status-green">Confirmed</span>
-                  <span className="request-date">Dec 18</span>
-                </div>
-              </div>
-              <div className="workflow-statuses" aria-label="Available workflow statuses">
-                {["Accepted", "Declined", "Rescheduled", "Cancelled"].map((status) => <span key={status}>{status}</span>)}
-              </div>
-            </Reveal>
-            <p className="relationship-note">Submitting an enquiry begins a coordination process; it does not, by itself, establish an attorney-client relationship.</p>
-
-            <div className="enquiry-form-shell" id="enquiry-form">
-              <div className="enquiry-form-intro">
-                <SectionLabel>Submit initial enquiry</SectionLabel>
-                <h3>Request an initial consultation</h3>
-                <p>
-                  Complete this validated form to generate a consultation reference. Database persistence and account login are scheduled under CR-003; submissions currently run in demonstration validation mode.
-                </p>
+            <div className="enquiry-card" id="enquiry-form">
+              <div className="enquiry-card-head">
+                <h3>Request a Consultation</h3>
+                <p>Demonstration validation mode (PostgreSQL persistence scheduled under CR-003).</p>
                 {selectedLawyer && (
                   <div className="selected-lawyer-chip">
-                    <span>Selected profile: <strong>{selectedLawyer.fullName}</strong> ({selectedLawyer.location})</span>
-                    <button type="button" onClick={() => setSelectedLawyer(null)}>Clear</button>
+                    <span>
+                      Selected: <strong>{selectedLawyer.fullName}</strong> ({selectedLawyer.location})
+                    </span>
+                    <button type="button" onClick={() => setSelectedLawyer(null)}>
+                      Clear
+                    </button>
                   </div>
                 )}
               </div>
@@ -610,7 +786,9 @@ export default function LandingPage() {
                         <option key={mode} value={mode}>{mode}</option>
                       ))}
                     </select>
-                    {fieldErrors.consultationMode && <span className="field-error">{fieldErrors.consultationMode}</span>}
+                    {fieldErrors.consultationMode && (
+                      <span className="field-error">{fieldErrors.consultationMode}</span>
+                    )}
                   </div>
                 </div>
 
@@ -627,7 +805,11 @@ export default function LandingPage() {
                   {fieldErrors.summary && <span className="field-error">{fieldErrors.summary}</span>}
                 </div>
 
-                {formError && <p className="form-alert form-alert-error" role="alert">{formError}</p>}
+                {formError && (
+                  <p className="form-alert form-alert-error" role="alert">
+                    {formError}
+                  </p>
+                )}
 
                 {receipt && (
                   <div className="form-alert form-alert-success" role="status">
@@ -638,84 +820,151 @@ export default function LandingPage() {
                   </div>
                 )}
 
-                <div className="enquiry-actions">
-                  <button type="submit" className="button button-primary" disabled={submitting}>
-                    {submitting ? "Validating..." : "Submit Consultation Enquiry"} <ArrowIcon />
-                  </button>
-                </div>
+                <button type="submit" className="button button-navy submit-btn" disabled={submitting}>
+                  {submitting ? "Validating..." : "Submit Consultation Enquiry"} <ArrowIcon />
+                </button>
               </form>
             </div>
           </div>
         </section>
-
-        <section className="section privacy-section">
-          <div className="container split-layout">
-            <Reveal className="privacy-copy">
-              <SectionLabel>Privacy and responsibility</SectionLabel>
-              <h2>Designed with privacy and responsibility in mind.</h2>
-              <p>The platform direction prioritizes controlled access, transparent profile information, and responsible handling of personal information.</p>
-            </Reveal>
-            <Reveal className="principles-grid">
-              {[
-                ["Role-based access", "Distinct experiences for clients, legal professionals, and administrators."],
-                ["Controlled information", "Private details should be visible only where access is appropriate."],
-                ["Clear review status", "Submitted profiles remain distinguishable from administrative review."],
-                ["Data minimization", "Collect and present only information needed for the platform experience."],
-              ].map(([title, description]) => (
-                <article key={title}><div className="principle-icon"><span /></div><h3>{title}</h3><p>{description}</p></article>
-              ))}
-            </Reveal>
-          </div>
-        </section>
-
-        <section className="section admin-section">
-          <div className="container admin-layout">
-            <Reveal className="admin-copy">
-              <SectionLabel>For administrators</SectionLabel>
-              <h2>Clear oversight. Better organization.</h2>
-              <ul><li>Manage platform accounts</li><li>Review lawyer-submitted profile information</li><li>Manage reported content</li><li>Maintain platform operations</li></ul>
-            </Reveal>
-            <Reveal className="admin-preview">
-              <div className="admin-bar"><span>Administration</span><span>3 items need review</span></div>
-              <div className="admin-table">
-                <div className="admin-row admin-head"><span>Account</span><span>Submission</span><span>Status</span></div>
-                <div className="admin-row"><strong>Professional profile</strong><span>Practice information</span><span className="status status-gold">In review</span></div>
-                <div className="admin-row"><strong>Account update</strong><span>Service location</span><span className="status status-blue">Pending</span></div>
-              </div>
-            </Reveal>
-          </div>
-        </section>
-
-        <section className="final-cta section" id="final-cta">
-          <div className="final-grid" aria-hidden="true" />
-          <Reveal className="container final-content">
-            <SectionLabel>Take the next step</SectionLabel>
-            <h2>Your next step starts with finding the right legal professional.</h2>
-            <p>Explore legal professionals and take the first step toward arranging the assistance you need.</p>
-            <div className="hero-actions">
-              <a className="button button-primary" href="#discovery">Find a Lawyer <ArrowIcon /></a>
-              <a className="text-link" href="#professionals">Join as a Lawyer <ArrowIcon /></a>
-            </div>
-          </Reveal>
-        </section>
-
-        <section className="account-status" id="account-status">
-          <div className="container"><span>Platform status</span><p>Authentication and role-based account workflows are planned for a future release. Account actions are not available in this current foundation.</p></div>
-        </section>
       </main>
 
-      <footer className="footer">
+      {/* 8. Professional Footer */}
+      <footer className="footer" id="contact">
         <div className="container">
           <div className="footer-grid">
-            <div className="footer-brand"><a className="brand" href="#top"><BrandMark /><span>Legal Representation</span></a><p>Addis Ababa, Ethiopia</p></div>
-            <div className="footer-column"><strong>Platform</strong><a href="#top">Home</a><a href="#discovery">Find Lawyers</a><a href="#how-it-works">How It Works</a></div>
-            <div className="footer-column"><strong>For Professionals</strong><a href="#professionals">Join as a Lawyer</a><a href="#about">Professional Profiles</a></div>
-            <div className="footer-column"><strong>Account</strong><a href="#account-status">Log In</a><a href="#account-status">Register</a></div>
-            <div className="footer-column"><strong>Information</strong><a href="#about">About</a><span>Privacy Policy</span><span>Terms and Conditions</span><span>Contact</span></div>
+            <div className="footer-brand">
+              <a className="brand footer-brand-link" href="#top">
+                <ScaleMark />
+                <span className="brand-text">
+                  <strong>Legal Representation</strong>
+                  <small>Addis Ababa, Ethiopia</small>
+                </span>
+              </a>
+              <p>
+                An organized legal technology platform foundation for discovering legal professionals and coordinating initial consultation requests in Addis Ababa.
+              </p>
+            </div>
+
+            <div className="footer-col">
+              <strong>Navigation</strong>
+              <a href="#top">Home</a>
+              <a href="#discovery">Find Lawyers</a>
+              <a href="#how-it-works">How It Works</a>
+              <a href="#why-choose">About</a>
+              <a href="#consultation">Consultation</a>
+            </div>
+
+            <div className="footer-col">
+              <strong>Practice Areas</strong>
+              {PRACTICE_AREAS.slice(0, 5).map((area) => (
+                <button
+                  type="button"
+                  key={area}
+                  className="footer-filter-link"
+                  onClick={() => applyPracticeFilter(area, true)}
+                >
+                  {area}
+                </button>
+              ))}
+            </div>
+
+            <div className="footer-col">
+              <strong>Contact & Project</strong>
+              <span>Addis Ababa, Ethiopia</span>
+              <span>AASTU · Software Engineering Group 3</span>
+              <a href="#enquiry-form">Online Enquiry Form</a>
+              <a href="/api/health">Operational Health (`/api/health`)</a>
+            </div>
           </div>
-          <div className="footer-bottom"><p>Legal Representation is a platform for discovering legal professionals and coordinating initial enquiries. It does not provide automated legal advice, guarantee professional competence or legal outcomes, or replace official licensing and regulatory processes.</p><span>© 2026</span></div>
+
+          <div className="footer-bottom">
+            <p>
+              Legal Representation is a platform foundation for discovering demonstration profiles and validating initial consultation enquiries. It does not provide legal advice, guarantee legal outcomes, or replace official bar licensing and certification processes.
+            </p>
+            <span>© 2026 Legal Representation Platform</span>
+          </div>
         </div>
       </footer>
-    </>
+
+      {/* Profile Details Modal */}
+      {activeProfile && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setActiveProfile(null);
+            }
+          }}
+        >
+          <div className="profile-modal" role="dialog" aria-modal="true" aria-labelledby="modal-profile-name">
+            <div className="modal-header">
+              <div className="modal-profile-top">
+                <Image
+                  src={activeProfile.image}
+                  alt={`${activeProfile.fullName} portrait`}
+                  width={88}
+                  height={104}
+                  className="modal-avatar"
+                />
+                <div>
+                  <span className="status-badge">{activeProfile.reviewStatus}</span>
+                  <h3 id="modal-profile-name">{activeProfile.fullName}</h3>
+                  <p className="practice-tag">{activeProfile.practiceArea}</p>
+                  <p className="location-line">
+                    <PinIcon />
+                    <span>{activeProfile.location}</span>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="modal-close"
+                aria-label="Close profile details"
+                onClick={() => setActiveProfile(null)}
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="modal-body">
+              <div>
+                <h4>Practice Overview</h4>
+                <p>{activeProfile.summary}</p>
+              </div>
+              <div>
+                <h4>Initial Consultation Focus</h4>
+                <p>{activeProfile.consultationFocus}</p>
+              </div>
+              <div>
+                <h4>Languages</h4>
+                <div className="language-row">
+                  {activeProfile.languages.map((language) => (
+                    <span key={language}>{language}</span>
+                  ))}
+                </div>
+              </div>
+              <p className="modal-disclosure">
+                Disclosure: Profile information is displayed for platform demonstration. Review status labels remain distinct from official bar certification.
+              </p>
+            </div>
+
+            <div className="modal-actions">
+              <button type="button" className="button button-outline button-sm" onClick={() => setActiveProfile(null)}>
+                Close
+              </button>
+              <button
+                type="button"
+                className="button button-navy button-sm"
+                onClick={() => handleSelectLawyerForEnquiry(activeProfile)}
+              >
+                Request Consultation <ArrowIcon />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
