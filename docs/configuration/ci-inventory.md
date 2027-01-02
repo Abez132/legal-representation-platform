@@ -1,9 +1,9 @@
 # Configuration Item Inventory
 
 **Project:** Legal Representation Platform  
-**Inventory version:** 0.6.0  
-**Prepared:** 2026-12-28  
-**Scope:** Controlled repository contents including Delivery 5 Baselines (`BL1`, `BL2`)  
+**Inventory version:** 0.7.0  
+**Prepared:** 2027-01-02  
+**Scope:** Controlled repository contents including Delivery 5 Baselines (`BL1`, `BL2`) and Delivery 6 Release Management (`v1.0.0`, `v1.1.0`)  
 
 ## Purpose
 
@@ -21,7 +21,7 @@ This inventory identifies the project artifacts that are under configuration con
 
 | CI ID | Configuration item | Category | Repository location | Version | Status | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| LR-CI-DOC-001 | Configuration Item Inventory | Documentation | `docs/configuration/ci-inventory.md` | 0.6.0 | Controlled | This inventory. |
+| LR-CI-DOC-001 | Configuration Item Inventory | Documentation | `docs/configuration/ci-inventory.md` | 0.7.0 | Controlled | This inventory. |
 | LR-CI-DOC-002 | Configuration Identification and Naming Convention | Documentation | `docs/configuration/naming-convention.md` | 0.2.0 | Controlled | Identification, naming, branching, and commit rules. |
 | LR-CI-DOC-003 | Initial Project Baseline | Documentation | `docs/configuration/initial-baseline.md` | 0.2.0 | Baseline candidate | Application-foundation baseline record (`LR-BL-0.2.0`). |
 | LR-CI-DOC-004 | Project README | Documentation | `README.md` | 0.3.0 | Controlled | Setup, structure, verification commands, and SCM links. |
@@ -42,7 +42,7 @@ This inventory identifies the project artifacts that are under configuration con
 | LR-CI-DOC-019 | BL2 Baseline Record | Documentation | `docs/baselines/BL2-baseline-record.md` | 1.0 | Controlled | One-page record for `BL2` (`b02d053`). |
 | LR-CI-REQ-001 | Software Requirements Specification | Requirements | `docs/requirements/software-requirements-specification.md` | 0.1.0 | Baseline candidate | Initial functional and non-functional requirements. |
 | LR-CI-DSN-001 | Architecture Overview | Design | `docs/design/architecture-overview.md` | 0.1.0 | Controlled | Documents implemented Next.js, TypeScript, and Prisma layers. |
-| LR-CI-CFG-001 | Documentation directory structure | Configuration | `docs/` | 0.6.0 | Controlled | Contains `scmp`, `requirements`, `design`, `testing`, `configuration`, `change-control`, and `baselines`. |
+| LR-CI-CFG-001 | Documentation directory structure | Configuration | `docs/` | 0.7.0 | Controlled | Contains `scmp`, `requirements`, `design`, `testing`, `configuration`, `change-control`, `baselines`, and `releases`. |
 | LR-CI-CFG-002 | Node package manifest | Configuration | `package.json` | 0.2.0 | Baseline candidate | Runtime and development commands. |
 | LR-CI-CFG-003 | TypeScript compiler configuration | Configuration | `tsconfig.json` | 0.1.0 | Baseline candidate | TypeScript project settings. |
 | LR-CI-CFG-004 | Environment-variable template | Configuration | `.env.example` | 0.1.0 | Baseline candidate | PostgreSQL connection-string template. |
@@ -53,6 +53,10 @@ This inventory identifies the project artifacts that are under configuration con
 | LR-CI-TST-001 | Automated test suite | Testing | `tests/` | 0.3.0 | Controlled | Structure checks and `CR-001`/`CR-002` unit tests. |
 | LR-CI-TST-002 | Test Plan and Verification Guide | Testing | `docs/testing/test-plan-and-verification.md` | 0.1.0 | Controlled | Automated verification gates and synthetic test data policy. |
 | LR-CI-REL-001 | Release Records and Audit Checklist | Release | `releases/` | 0.1.0 | Controlled | Release audit checklist and `v0.2.0` baseline release record. |
+| LR-CI-REL-002 | Release Management Guide | Release | `docs/releases/README.md` | 1.0.0 | Controlled | Deliverable 6 release policy, approval workflow, baseline/CR mapping, and release history. |
+| LR-CI-REL-003 | Release v1.0.0 Notes | Release | `docs/releases/v1.0.0-release-notes.md` | 1.0.0 | Controlled | Release notes for `v1.0.0` – Initial Working System (`71e9ecc`). |
+| LR-CI-REL-004 | Release v1.1.0 Notes | Release | `docs/releases/v1.1.0-release-notes.md` | 1.0.0 | Controlled | Release notes for `v1.1.0` – Change Request Implementations (`b02d053` / `BL2`). |
+| LR-CI-REL-005 | Release Register | Release | `docs/releases/release-register.md` | 1.0.0 | Controlled | Authoritative register mapping release IDs, tags, commits, baselines, and CRs. |
 | LR-CI-BLD-001 | Continuous-integration workflow | Build and deployment | `.github/workflows/ci.yml` | 0.1.0 | Baseline candidate | Runs test, lint, and build checks on pushes and pull requests. |
 
 ## Planned configuration items
